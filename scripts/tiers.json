@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Domain -> tier (1 official/primary, 2 authoritative media or data aggregator, 4 forum/social/user-generated). Unlisted domains are Tier 3. Matched by hostname suffix, longest entry wins. Locked by hash at --commit. Starter list: reviewed by the user, not verified site by site.",
+  "domains": {
+    "ecb.europa.eu": 1, "federalreserve.gov": 1, "bis.org": 1, "imf.org": 1, "worldbank.org": 1, "oecd.org": 1, "sec.gov": 1,
+    "arxiv.org": 1, "doi.org": 1, "nature.com": 1, "science.org": 1, "nber.org": 1,
+    "who.int": 1, "cdc.gov": 1, "nih.gov": 1, "fda.gov": 1,
+    "reuters.com": 2, "bloomberg.com": 2, "ft.com": 2, "wsj.com": 2, "nejm.org": 2, "thelancet.com": 2,
+    "coinmarketcap.com": 2, "coingecko.com": 2,
+    "github.io": 4, "gitlab.io": 4, "medium.com": 4, "substack.com": 4, "blogspot.com": 4, "wordpress.com": 4,
+    "reddit.com": 4, "x.com": 4, "twitter.com": 4, "facebook.com": 4, "quora.com": 4
+  }
+}
