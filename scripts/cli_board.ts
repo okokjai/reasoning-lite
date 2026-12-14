@@ -17,7 +17,7 @@ const DIRS: Record<string, string> = { "1": "支持", "-1": "反對", "0": "中�
 const CONF = new Set(["高", "中", "低"]);
 
 export const BOARD_TEMPLATE = {
-  schema_version: 2,
+  schema_version: 3,
   question: "使用者原本的問題",
   target: "要估計機率的結果＋期限（寫成可結算的句子，例如：2027-06-11 前美國進入衰退）",
   as_of: "資料截止日 YYYY-MM-DD（今天）",
@@ -209,7 +209,7 @@ export function checkBoard(b: any) {
   const official = fresh.filter((x) => x.stype === "official" || x.stype === "research").length;
   const share = fresh.length ? official / fresh.length : 0;
   const nMissing = arr(b.missing).filter((m: any) => len(m) > 0).length;
-  decisionProblems(b.decision, g);
+  decisionProblems(b.decision, g, "decision", typeof b.final?.p1 === "number" ? b.final.p1 : undefined);
   if (!CONF.has(fin.confidence)) g("final.confidence 必須是 高|中|低");
   else {
     if (fin.confidence === "高" && !(share >= 0.5 && nMissing <= 2 && insufficient.length === 0)) g(`信心「高」需要官方／研究指標占比 ≥50%（現在 ${(share * 100).toFixed(0)}%）、缺漏 ≤2 項（現在 ${nMissing}）、沒有證據不足的家族`);
@@ -282,7 +282,7 @@ export function cmdBoardTemplate() {
           "4. 寫 conflicts：家族內互相矛盾的、與整體多數相反的家族，都要解釋，並寫之後用什麼指標裁決",
           "5. 寫 ≥3 個互斥情境（機率總和 1），各自有支持與反對的指標、推翻條件；final.p1 取情境加權",
           "6. --board-check --file b.json 補到 ok:true；--board-render --file b.json 取得看板",
-          "7. 接著用 --forecast-* 封存機率、--brief-* 寫決策；指標少於 8 個就不要用這個流程",
+          "7. 接著用 --forecast-* 封存機率、--brief-* 寫決策；指標不足時不要改走簡單流程：把缺口寫進 missing／insufficient_ack，並降低信心",
         ],
       },
       null,

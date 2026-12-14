@@ -18,6 +18,7 @@ export function renderIdeasReport(s: any, run: any | null): string {
   L.push(`${s.ideasFrozen ? `想法在 ${String(s.ideasFrozen.ts).slice(0, 10)} 凍結（hash ${s.ideasFrozen.hash}），凍結後只做驗證。` : "想法尚未凍結。"}**確認是統計上的規律，不等於因果；這不是個人化建議。**`);
   const decision = indep.length
     ? {
+        stance: { call: "先試", horizon: "取得新樣本時複驗，否則每季一次", basis: `${indep.length} 條獨立驅動通過確認且條件選擇後仍獨立；資料 ${n ?? "?"} 列，先在新樣本驗證再行動` },
         now: `針對獨立驅動 ${indep.map((i) => byId.get(i)?.rule ?? i).slice(0, 2).join("、")} 設計後續驗證或小範圍試行`,
         owner: "分析負責人",
         fallback: "不採取行動，只保留記錄並等新資料",
@@ -26,6 +27,7 @@ export function renderIdeasReport(s: any, run: any | null): string {
         review: "取得新樣本時立即複驗；否則每季一次",
       }
     : {
+        stance: { call: "不做", horizon: "直到有新樣本或更多資料", basis: `${conf.length} 條規律通過確認、0 條獨立驅動；資料 ${n ?? "?"} 列，不足以支持任何依據它的行動` },
         now: "不要依據這份資料採取行動，先補資料或改想法",
         owner: "分析負責人",
         fallback: "維持現狀",

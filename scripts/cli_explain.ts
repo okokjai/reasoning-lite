@@ -135,6 +135,7 @@ export function cmdDiscoverExplain() {
     console.log(
       JSON.stringify(
         {
+          card: `## 結論卡\n- 方向：${per.length} 條規則目前只有統計描述，還不能說有因果機制\n- 現在做什麼：為每條規則填好模板（機制、推論、競爭解釋、可量測的混淆變數），再用 --import 匯入\n- 限制：分層與關聯是同一份資料上的描述性檢查，不是新的確認`,
           status: "statistical_only",
           per_rule: per,
           template: wf,
@@ -198,6 +199,7 @@ export function cmdDiscoverExplain() {
   console.log(
     JSON.stringify(
       {
+        card: `## 結論卡\n- 方向：${res.filter((x) => x.level === "mechanism_supported").length} 條規則有機制支持、${res.filter((x) => x.level === "statistical_only").length} 條只有統計、${res.filter((x) => x.level === "mechanism_unsupported").length} 條機制不成立\n- 現在做什麼：有機制支持的才進決策，另兩類只當線索；因果要用新資料驗證\n- 限制：仍是同一份資料上的檢查`,
         per_rule: res,
         counts: {
           mechanism_supported: res.filter((x) => x.level === "mechanism_supported").length,

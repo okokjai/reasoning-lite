@@ -2,7 +2,7 @@
 // 流程：--intake-template → 擬 2–4 個「答案會翻轉選擇」的具體問題（附不回答時的預設假設）→ --intake-check → --intake-render 給讀者看
 // 讀者回答後把 answers 填回同一個檔，--intake-render 會產生「已知／假設」表，簡報的 intake 欄位直接引用。
 import { readFileSync, existsSync, writeFileSync } from "fs";
-import { arg, die, noFile } from "./cli_core.ts";
+import { arg, die, noFile, unwrapTpl } from "./cli_core.ts";
 import { arr, len, checkSchema } from "./cli_brief.ts";
 import { card, md, nextSteps, table } from "./cli_style.ts";
 
@@ -27,7 +27,7 @@ function readI(): any {
   if (!p) die("E02", "用法：--intake-check --file intake.json（先用 --intake-template 看格式）");
   if (!existsSync(p)) noFile(p);
   try {
-    const x = JSON.parse(readFileSync(p, "utf8"));
+    const x = unwrapTpl(JSON.parse(readFileSync(p, "utf8")));
     if (!x || typeof x !== "object" || Array.isArray(x)) die("E105", `${p} 必須是 JSON 物件`);
     return x;
   } catch (e: any) {
@@ -121,7 +121,7 @@ export function cmdIntakeApply() {
   const it = readI();
   if (!existsSync(bp)) noFile(bp);
   let b: any;
-  try { b = JSON.parse(readFileSync(bp, "utf8")); } catch { return die("E105", `${bp} 不是合法 JSON`); }
+  try { b = unwrapTpl(JSON.parse(readFileSync(bp, "utf8"))); } catch { return die("E105", `${bp} 不是合法 JSON`); }
   if (!b || typeof b !== "object" || Array.isArray(b)) die("E105", `${bp} 必須是 JSON 物件`);
   const c = checkIntake(it);
   if (!c.ok) die("E127", `先問再答檔案還沒通過 --intake-check（${c.gaps.length} 條缺口），請先補完：${c.gaps.slice(0, 2).join("；")}`);

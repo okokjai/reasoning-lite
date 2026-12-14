@@ -215,30 +215,6 @@ export function auditReport(
 
 export function cmdAudit() {
   const s = load();
-  if (s.route === "medium" && (s.phase === "ROUTED" || s.phase === "AUDITED")) {
-    // medium: card check only, no registry
-    const text = readFileSync(need("report"), "utf8");
-    const fail: string[] = [];
-    if (on("g.weakest") && !/最弱主張/.test(text)) fail.push("report lacks a 最弱主張 line in the conclusion card");
-    if (on("g.card"))
-      for (const [k, re] of [
-        ["置信度", /置信度|信心/],
-        ["翻轉條件", /翻轉條件/],
-        ["盲點", /盲點/],
-        ["決策含義", /決策含義|決策意涵/],
-      ] as [string, RegExp][])
-        if (!re.test(text)) fail.push(`conclusion card lacks ${k}`);
-    s.auditOk = fail.length === 0;
-    s.phase = "AUDITED";
-    save(s);
-    if (fail.length) {
-      console.log(`FAIL ${fail.length}`);
-      fail.forEach((f) => console.log("  -", f));
-      process.exit(1);
-    }
-    console.log("OK (medium: card check only)");
-    return;
-  }
   if (s.phase !== "CAPTURING" && s.phase !== "AUDITED") die("E40", `phase ${s.phase}`);
   if (!s.registry) die("E13", "no registry (commit first)");
   const { fail, warn, unverified } = auditReport(

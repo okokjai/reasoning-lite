@@ -5,7 +5,7 @@ import { createHash } from "crypto";
 import { spawnSync } from "child_process";
 import { join, dirname } from "path";
 import { shouldInject } from "./router-heuristics.ts";
-import { LENSES, PAGES, STATE, TIME_RE, agendaOf, arg, calc, die, ev, freshness, lensOk, load, need, on, peekState, save, snapshotVerify } from "./cli_core.ts";
+import { cardText, LENSES, PAGES, STATE, TIME_RE, agendaOf, arg, calc, die, ev, freshness, lensOk, load, need, on, peekState, save, snapshotVerify } from "./cli_core.ts";
 import type { Claim, Route, State } from "./cli_core.ts";
 
 export const EVENTS = process.env.LITE_EVENTS_FILE || join(dirname(STATE), ".lite_events.jsonl");
@@ -13,10 +13,9 @@ const freshOk = (c: Claim) => {
   const f = freshness(c);
   return f === "ok" || (f === "undeclared" && !on("g.fresh"));
 };
-export function route(q: string): Route {
-  const calc = /(計算|機率|期望|NPV|折現|貝氏|加權|多少|probability|expected)/i.test(q) && /\d/.test(q);
-  const fresh = /(最新|目前|現在|政策|法規|價格|股價|比較|是否|為何|為什麼|風險|latest|current)/i.test(q);
-  return calc && !TIME_RE.test(q) ? "closed" : fresh || calc ? "open" : "medium";
+// A60：簡單路線（closed 雙算、medium 直接答）已移除——任何問題都走深度推理，沒有「簡單題」例外。
+export function route(_q: string): Route {
+  return "open";
 }
 
 const DATA_RE = /(\.csv|\bcsv\b|表格|資料檔|資料集|dataset|spreadsheet|xlsx|資料表)/i;
@@ -56,18 +55,25 @@ export function cmdGo() {
     forecast: { name: "預測／機率判斷", when: "題目問會不會發生、機率多少、是否超過某門檻", steps: ["--forecast-template → 先寫 question、resolution、p0 → --forecast-seal --file f.json", "找基準率；有門檻題就查目前水準寫 anchor", "列 ≥6 因素（正反各 ≥2），能查就查並標 checked", "--forecast-check --file f.json 補到 ok:true", "結果出來：--forecast-resolve --file f.json --outcome 0|1；多題 --forecast-score --files a.json,b.json --domain 領域"] },
     board: { name: "指標看板（總經／景氣／多因素整合）", when: "要整合十幾到幾十個指標（CPI、PPI、失業、M2、利差…）再得出機率與決策；指標少於 8 個請改用 forecast 或 brief", steps: ["--board-template → 取數前先寫 prereg（p0、上調／下調條件）與 required_families，用 sha256sum 留底", "取數：每個指標記數值、資料所屬期間、來源類型；搜尋結果常混舊年份，要核對", "寫 conflicts（家族內矛盾、與多數相反的家族都要解釋）與 ≥3 個互斥情境", "--board-check --file b.json 補到 ok:true → --board-render --file b.json", "接著 --forecast-* 封存機率、--brief-* 寫成決策"] },
     brief: { name: "決策簡報（沒有資料表的決策／解釋／方案題）", when: "要讓人據此決定與行動；純解釋題也預設轉成決策含義（只要原因分析加 --explain-only）", steps: ["（先問再答）若關鍵資料只有讀者知道、答案會翻轉選擇、查起來不貴：先 --intake-template 擬 2–4 個具體問題，--intake-check 後 --intake-render 給讀者；讀者不回答就用預設假設，答案填回簡報的 intake 欄位", "--brief-template → 先定要做的決定與決策者（沒說就替讀者假設並標明）", "列 ≥3 個選項（含維持現狀），寫優缺點", "能查就查：每筆證據標來源類型、年份、適用範圍；查不到的主張標 from_memory，不丟掉也不假裝查過", "寫判斷規則（可量測條件→選項；沒依據的門檻標 heuristic）、先查什麼與如何翻轉建議、執行步驟、停損、風險與預警、反對意見", "--brief-check --file b.json 補到 ok:true → --brief-render --file b.json 取得簡報"] },
-    answer: { name: "解釋題（為什麼／原因）的簡潔答案", when: "問原因或機制；先給結論，再給 3–6 個有機制的競爭解釋，最後落到對讀者的含義", steps: ["--answer-template → 先想讀者是誰（沒說就替讀者假設並標明）", "寫 3–6 個跨家族的競爭解釋：每個有機制、反例、可查觀察點、另一個原因", "能查就查：證據標來源類型、年份、適用範圍；查不到的標 from_memory，不丟掉也不假裝查過", "解釋依信心排序；『高』需要強證據", "--answer-check --file a.json 補到 ok:true → --answer-render --file a.json"] },
+    answer: { name: "解釋題（為什麼／原因）：競爭解釋加決策含義", when: "問原因或機制；先給結論，再給 3–6 個有機制的競爭解釋，最後落到對讀者的含義", steps: ["--answer-template → 先想讀者是誰（沒說就替讀者假設並標明）", "寫 3–6 個跨家族的競爭解釋：每個有機制、反例、可查觀察點、另一個原因", "能查就查：證據標來源類型、年份、適用範圍；查不到的標 from_memory，不丟掉也不假裝查過", "解釋依信心排序；『高』需要強證據", "--answer-check --file a.json 補到 ok:true → --answer-render --file a.json"] },
     map: { name: "想法地圖（--deep：要大量發散時才用；預設不再使用）", when: "解釋、比較、方案、決策，沒有資料表也不是機率題", steps: ["--map-template → 寫 ≥8 想法（≥5 家族、≥4 算子）", "每個想法寫機制鏈、反例、可查觀察點、競爭解釋", "能查就查（checked 要附 evidence 與 evidence_scope）", "對信心最高的 2 個想法做挑戰回合", "--map-check --file m.json 通過後 --map-render --file m.json"] },
   };
-  console.log(JSON.stringify({ flow, ...FLOWS[flow], override: "不同意判斷時用 --flow data|forecast|board|brief|answer|map 指定", other_flows: Object.keys(FLOWS).filter((k) => k !== flow) }, null, 1));
+  const fl: any = (FLOWS as any)[flow];
+  const goCard = cardText([
+    `方向：走「${fl.name}」流程（沒有簡單路線，所有問題都走深度推理）`,
+    `現在做什麼：${String(fl.steps?.[0] ?? "").slice(0, 120)}`,
+    `判斷不對怎麼辦：用 --flow ${Object.keys(FLOWS).filter((k) => k !== flow).join("|")} 指定`,
+    `限制：這是依關鍵字的粗略路由，不是理解題意；題目含資料表／機率／總經詞才會走對應流程`,
+  ]);
+  console.log(JSON.stringify({ card: goCard, flow, ...FLOWS[flow], override: "不同意判斷時用 --flow data|forecast|board|brief|answer|map 指定", other_flows: Object.keys(FLOWS).filter((k) => k !== flow) }, null, 1));
 }
 export function cmdStart() {
   const q = need("question");
   if (existsSync(STATE) && !peekState() && !process.argv.includes("--force"))
     die("E04", "state file exists but is corrupt; move it aside or pass --force");
   const forced = arg("route") as Route | undefined;
-  if (forced !== undefined && !["closed", "medium", "open"].includes(forced))
-    die("E67", "--route must be closed|medium|open");
+  if (forced !== undefined && forced !== "open")
+    die("E67", "簡單路線（closed／medium）已移除：所有問題都走深度推理，--route 只接受 open（或不填）");
   const old = peekState();
   if (old && old.phase !== "FINISHED" && arg("force") === undefined && !process.argv.includes("--force"))
     die("E03", `unfinished session exists (phase ${old.phase}); finish it or pass --force`);
@@ -84,18 +90,18 @@ export function cmdStart() {
         next: "有資料的想法/探索題：--inventory <csv或變數清單> → 寫想法 JSON（--ideas-template）→ --ideas-import → --ideas-quality → --ideas-freeze → --ideas-run-csv；或資料驅動 --ideas-discover，再 --discover-explain 補機制。",
       }),
     );
-  const thinkMode = !hasData && s.route !== "closed";
+  const thinkMode = !hasData;
   const FORECAST_RE = /會不會|是否會|是否將|會否|機率|可能性|能否|預測|預期|將會|will |probability|odds|chance|likely|forecast|predict|by (20\d\d|end of)/i;
   const forecastQ = thinkMode && FORECAST_RE.test(q);
   console.log(
     JSON.stringify({
+      card: cardText([
+        `方向：已建立任務（route=open，深度推理）；${thinkMode ? (forecastQ ? "這是預測題，先封存直覺機率 p0" : "沒有資料的開放題，先做廣深地圖或決策簡報") : "有資料，走資料流程"}`,
+        `現在做什麼：${thinkMode ? (forecastQ ? "--forecast-template → --forecast-seal" : "--go --question \"…\" 取得流程步驟") : "--commit registry.json"}`,
+        "限制：這只是建立狀態，還沒有任何推理結果",
+      ]),
       route: s.route,
-      next:
-        s.route === "open"
-          ? "--commit registry.json"
-          : s.route === "closed"
-            ? "compute twice by two methods, then answer (no registry)"
-            : "answer directly + conclusion card",
+      next: "--commit registry.json",
       ...(thinkMode
         ? {
             mode: "think",
@@ -243,13 +249,6 @@ export function cmdAbort() {
 export function cmdFinish() {
   const s = load();
   if (s.phase !== "AUDITED") die("E50", `run --audit first (phase ${s.phase})`);
-  if (s.route === "medium") {
-    s.terminal = s.auditOk ? "DIRECT_ANSWER" : "UNVERIFIED_REPORT";
-    s.phase = "FINISHED";
-    save(s);
-    console.log(s.terminal);
-    return;
-  }
   const keys = (s.registry?.claims ?? []).filter((c) => c.key);
   const keysOk =
     keys.length > 0 &&

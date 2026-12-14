@@ -4,8 +4,8 @@ import { existsSync, readFileSync, accessSync, constants } from "fs";
 import { createHash } from "crypto";
 import { dirname, join, resolve } from "path";
 
-export const VERSION = "1.5.0";
-export const BUILD = "A58";
+export const VERSION = "1.6.3";
+export const BUILD = "A63";
 
 export function runSelfcheck(dir: string) {
   const missing: string[] = [], mismatched: string[] = [];

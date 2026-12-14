@@ -6,8 +6,8 @@
 //  驗證：每個想法 checked(附證據)/unchecked/refuted；unchecked 必須在答案中揭露
 //  回饋：被淘汰想法與理由、什麼證據會改變結論
 import { readFileSync, existsSync } from "fs";
-import { arg, die, need, noFile } from "./cli_core.ts";
-import { autoLimits, card, decisionLines, decisionProblems, nextSteps } from "./cli_style.ts";
+import { arg, die, need, noFile, unwrapTpl } from "./cli_core.ts";
+import { DECISION_TEMPLATE, autoLimits, card, decisionLines, decisionProblems, nextSteps } from "./cli_style.ts";
 import { CREATIVE } from "./cli_ideas.ts";
 
 const arrows = (m: string) => (m.match(/→|->/g) ?? []).length;
@@ -51,6 +51,7 @@ export const MAP_TEMPLATE = {
   challenges: [{ idea: "I1", objection: "最強反對論點（新角度：樣本偏差/因果倒置/第三變數/時間順序）", response: "你怎麼回應", outcome: "holds|weakened|refuted", confidence_before: 0.6 }],
   weakest_link: "整張地圖最弱的一環與怎麼補",
   would_change_mind: "什麼具體證據出現我會改結論",
+  decision: DECISION_TEMPLATE,
   verification_blocked: "（選填）無法查證時說明原因，否則留空",
   answer: { conclusion: "一句話結論", confidence: 0.6 },
 };
@@ -107,7 +108,7 @@ export function checkMap(m: any) {
   const refuted = ids.filter((x) => x.status === "refuted").length;
   if (el.length + refuted < 1 || el.some((e) => !str(e.reason, 8))) gaps.push("eliminated：至少淘汰一個想法並寫理由（只增不刪的地圖沒有分析）");
   if (!str(m.weakest_link, 12)) gaps.push("weakest_link 缺");
-  if (m.decision !== undefined) decisionProblems(m.decision, (x: string) => gaps.push(x));
+  decisionProblems(m.decision, (x: string) => gaps.push(x));
   if (!str(m.would_change_mind, 12)) gaps.push("would_change_mind 缺：什麼具體證據會改變結論");
   const live = ids.filter((x) => x.status !== "refuted");
   const unchecked = live.filter((x) => x.status === "unchecked");
@@ -178,7 +179,7 @@ const readM = () => {
   const p = need("file");
   if (!existsSync(p)) noFile(p);
   try {
-    const m = JSON.parse(readFileSync(p, "utf8"));
+    const m = unwrapTpl(JSON.parse(readFileSync(p, "utf8")));
     if (m === null || typeof m !== "object" || Array.isArray(m)) die("E105", `${p} 必須是 JSON 物件`);
     return m;
   } catch (e: any) {

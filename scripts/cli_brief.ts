@@ -5,7 +5,7 @@
 //  誠實：門檻要標依據（證據／起始門檻／假設），起始門檻在輸出自動標「非研究結論」；來源類型決定證據強度；
 //        信心「高」需要強證據且沒有缺關鍵資料；證據年份晚於它要解釋的時期 → 擋；憑知識的主張在結論中保留並標示。
 import { readFileSync, existsSync } from "fs";
-import { arg, die, need, noFile } from "./cli_core.ts";
+import { arg, die, need, noFile , unwrapTpl } from "./cli_core.ts";
 import { decisionLines, autoLimits, card, evidenceMix, nextSteps, table } from "./cli_style.ts";
 
 export const BRIEF_TEMPLATE = {
@@ -13,7 +13,6 @@ export const BRIEF_TEMPLATE = {
   question: "使用者原本的問題",
   decision: "要做的決定（一句話；純解釋題也要替讀者假設一個決策）",
   decision_maker: { who: "誰會用這份簡報做決定", assumed: false, assumption_note: "若 assumed=true：寫明你替讀者假設了什麼" },
-  explain_only: false,
   options: [
     { id: "O1", name: "維持現狀", kind: "do_nothing", pros: "…", cons: "…", feasible: { status: "可行|條件可行|不可行", basis: "證據 id 或 from_memory", condition: "條件可行時必填：要滿足什麼" } },
     { id: "O2", name: "全面採用", kind: "act", pros: "…", cons: "…", feasible: { status: "可行|條件可行|不可行", basis: "證據 id 或 from_memory", condition: "條件可行時必填：要滿足什麼" } },
@@ -68,7 +67,7 @@ const NUMRE = /[$＄]|S\$|US\$|[0-9]{2,}|[0-9]+\s*[%％]|萬|億/;
 export const volatileClaims = (b: any) => arr(b?.key_claims).filter((k: any) => k?.basis === "from_memory" && NUMRE.test(String(k?.claim ?? "")));
 const FEAS = new Set(["可行", "條件可行", "不可行"]);
 const MEASURABLE = /\d|[<>≥≤＞＜%％]|超過|低於|高於|連續|至少|每週|每月|每季/;
-export const SCHEMAS = { brief: 4, answer: 2, board: 2, intake: 1 } as const;
+export const SCHEMAS = { brief: 4, answer: 3, board: 3, intake: 1 } as const;
 /** 檔案版本：沒有 → 警告（舊檔，請 --migrate）；比程式新 → 擋；比目前舊 → 警告 */
 export function checkSchema(b: any, kind: keyof typeof SCHEMAS, g: (s: string) => void, w: (s: string) => void) {
   const v = b?.schema_version, cur = SCHEMAS[kind];
@@ -101,7 +100,7 @@ export function checkEvidence(ev: any[], g: (s: string) => void): Map<string, an
   });
   return evById;
 }
-export const BRIEF_MAX_CHARS = 3500;
+export const BRIEF_MAX_CHARS = Number(process.env.LITE_BRIEF_MAX ?? 4200);
 export const cap = (gaps: string[], v: any, n: number, tag: string) => {
   if (typeof v === "string" && v.trim().length > n) gaps.push(`${tag} 太長（${v.trim().length} > ${n} 字）：簡報要讓人一眼看完，請精簡`);
 };
@@ -193,7 +192,8 @@ export function checkBrief(b: any) {
   if (!dm || len(dm.who) < 2) g("decision_maker.who 缺（誰會用這份簡報）");
   else if (typeof dm.assumed !== "boolean") g("decision_maker.assumed 必須是 true/false（是否由你替讀者假設）");
   else if (dm.assumed && len(dm.assumption_note) < 8) g("decision_maker.assumed=true 時要寫 assumption_note（你替讀者假設了什麼）");
-  const explainOnly = b.explain_only === true;
+  const explainOnly = false; // A60：explain_only 已移除（不能略過規則與方向）
+  if (b.explain_only !== undefined) g("explain_only 已移除：每份簡報都要有規則與方向，純解釋題也要替讀者假設一個決策");
 
   // 證據
   const ev = arr(b.evidence);
@@ -500,8 +500,15 @@ export function renderBrief(b: any): string {
   const memN = arr(b.key_claims).filter((k: any) => k.basis === "from_memory").length;
   const stp = arr(b.plan?.steps);
   const swRules = arr(b.rules).filter((r: any) => r.then_option && r.then_option !== rec.option).slice(0, 6).map((r: any) => ({ when: (String(r.if).includes(String(r.value)) || String(r.if).includes(String(r.metric)) ? String(r.if) : `${r.if}（${r.metric} ${r.op} ${r.value}）`), then: opt.get(r.then_option)?.name ?? r.then_option }));
+  const kindOf = opt.get(rec.option)?.kind;
   const dec = {
-    now: `${opt.get(rec.option)?.name}：${stp[0]?.do ?? ""}`,
+    stance: {
+      call: kindOf === "do_nothing" ? "不做" : kindOf === "act" || kindOf === "hybrid" ? "做" : "先試",
+      note: blk0.length && stp[0]?.type === "check" ? "暫定，先查後定案" : "",
+      horizon: String(stp[stp.length - 1]?.when ?? ""),
+      basis: `信心${rec.confidence}；證據 ${ev.filter((e: any) => arr(e?.supports).includes(rec.option)).length} 筆支持、規則 ${arr(b.rules).length} 條`,
+    },
+    now: stp[0]?.type === "check" && blk0.length ? `先查：${stp[0]?.do ?? ""}；查完照「${opt.get(rec.option)?.name}」` : `${opt.get(rec.option)?.name}：${stp[0]?.do ?? ""}`,
     owner: stp[0]?.who ?? "決策者",
     fallback: opt.get(rec.fallback_option ?? rec.option)?.name ?? "",
     switch_if: swRules.length ? swRules : arr(b.first_checks).map((c: any) => ({ when: c.what, then: c.flips })),
@@ -511,11 +518,9 @@ export function renderBrief(b: any): string {
   out.push(
     card([
       ...decisionLines(dec),
-      `決定：${b.decision}（決策者：${b.decision_maker.who}${b.decision_maker.assumed ? "，我替你假設" : ""}）`,
-      `建議：**${opt.get(rec.option)?.name}**（信心：${rec.confidence}）${blk0.length ? (arr(b.plan?.steps)[0]?.type === "check" ? "——先查再決定" : "——先做不浪費的第一步，同時去查") : "——可先行動並監控"}${rec.fallback_option && rec.fallback_option !== rec.option ? `；若現在非選不可：${opt.get(rec.fallback_option)?.name}` : ""}`,
+      `建議：**${opt.get(rec.option)?.name}**（信心：${rec.confidence}）${blk0.length ? (arr(b.plan?.steps)[0]?.type === "check" ? "——先查再決定" : "——先做不浪費的第一步，同時去查") : "——可先行動並監控"}`,
       b.intake ? `讀者資料：已回答 ${arr(b.intake.answered).length} 項、用假設 ${arr(b.intake.assumed).length} 項${knownInputs(b).size ? (() => { const s = sensitivity(b); return `；規則代入後會選「${s.current_pick}」${s.sensitive.length ? `，一翻就改：${s.sensitive.slice(0, 2).join("、")}${s.sensitive.length > 2 ? `等 ${s.sensitive.length} 項` : ""}` : ""}`; })() : ""}` : false,
       `證據：${mix.text}；支持建議選項的 ${ev.filter((e: any) => arr(e?.supports).includes(rec.option)).length} 筆；憑記憶的主張 ${memN} 項${volatileClaims(b).length ? `（其中含數字的易變事實 ${volatileClaims(b).length} 項，可能已過期）` : ""}`,
-      `判斷規則 ${arr(b.rules).length} 條；先查 ${arr(b.first_checks).length} 件事；第一步：${arr(b.plan?.steps)[0]?.do ?? ""}`,
       `最脆弱：${b.weakest_link}`,
     ]),
   );
@@ -535,7 +540,13 @@ export function renderBrief(b: any): string {
   }
   out.push(`## 先查什麼（以及結果如何翻轉建議）\n${table(["查什麼", "怎麼查", "多久", "結果如何翻轉建議"], arr(b.first_checks).map((c: any) => [c.what, c.how, c.time, c.flips]))}`);
   out.push(
-    `## 執行\n${arr(b.plan.steps).map((s: any, i: number) => `${i + 1}. ${s.type === "check" ? "【先查】" : ""}${s.do}（${s.who}；${s.when}）${s.no_regret ? `〔不論結果都不浪費：${s.no_regret}〕` : ""}`).join("\n")}\n- 可逆：${b.plan.reversible ? "是" : "否——動手前要更確定"}\n- 停損：${b.plan.stop_loss}`,
+    `## 執行\n${arr(b.plan.steps).map((s: any, i: number) => {
+      // A62：先查步驟若和「先查什麼」表的某一列內容重疊（雙字相似度 ≥0.25），只寫一次、指向那一列
+      const fcs = arr(b.first_checks);
+      const hit = s.type === "check" ? fcs.map((c: any, k: number) => ({ k, j: jacc(bigramsOf(s.do), bigramsOf(`${c?.what}${c?.how}`)) })).sort((x: any, y: any) => y.j - x.j)[0] : undefined;
+      const body = hit && hit.j >= 0.25 ? `見上方「先查什麼」第 ${hit.k + 1} 項` : s.do;
+      return `${i + 1}. ${s.type === "check" ? "【先查】" : ""}${body}（${s.who}；${s.when}）${s.no_regret ? `〔不論結果都不浪費：${s.no_regret}〕` : ""}`;
+    }).join("\n")}\n- 可逆：${b.plan.reversible ? "是" : "否——動手前要更確定"}\n- 停損：${b.plan.stop_loss}`,
   );
   out.push(`## 風險與預警\n${table(["風險", "預警訊號"], arr(b.risks).map((r: any) => [r.risk, r.early_warning]))}`);
   out.push(
@@ -554,7 +565,7 @@ export const readB = () => {
   const p = need("file");
   if (!existsSync(p)) noFile(p);
   try {
-    const m = JSON.parse(readFileSync(p, "utf8"));
+    const m = unwrapTpl(JSON.parse(readFileSync(p, "utf8")));
     if (m === null || typeof m !== "object" || Array.isArray(m)) die("E105", `${p} 必須是 JSON 物件`);
     return m;
   } catch (e: any) {
@@ -575,7 +586,7 @@ export function cmdBriefTemplate() {
           "5. 寫先查什麼、怎麼翻轉建議；執行步驟、可逆性、停損；風險與預警",
           "6. 有先問再答：--intake-apply --file intake.json --brief b.json 會把答案（沒回答就用預設假設）寫進簡報的 intake 欄位；有用到假設的項目，recommendation.blocking_data 仍要列出（flips_choice=true）",
           "7. 寫最強反對意見並回應；--brief-check --file b.json 補到 ok:true；--brief-render --file b.json 取得簡報",
-          "純解釋題：預設也轉成決策含義；只要原因分析用 --go 的 --explain-only（走 --map-*）",
+          "純解釋題：預設也轉成決策含義；只要原因分析用 --go 的 --explain-only（走 --answer-*，仍要有方向決策）",
         ],
       },
       null,

@@ -19,7 +19,7 @@ export const QUOTE_MIN = 8;
 export const TIERS_FILE = process.env.LITE_TIERS_FILE || join(__dirname, "tiers.json");
 
 export type Phase = "ROUTED" | "COMMITTED" | "CAPTURING" | "AUDITED" | "FINISHED";
-export type Route = "closed" | "medium" | "open";
+export type Route = "open"; // A60：簡單路線（closed／medium）已移除
 export interface Hyp {
   min_n?: number;
   kind?: string;
@@ -255,6 +255,8 @@ export function load(): State {
   } catch {
     die("E04", "state file is corrupt (not valid JSON); move it aside or --start --force");
   }
+  if ((s as any).route === "closed" || (s as any).route === "medium")
+    die("E68", `這個狀態檔是舊版的簡單路線（${(s as any).route}），已不再支援：所有問題都走深度推理。請 --start --question "…" --force 重新開始`);
   if (on("g.lock") && s.registry && s.commitHash && lockHash(s.registry) !== s.commitHash)
     die("E80", "falsify_if or hypothesis ids changed after commit (state file edited?)");
   if (on("g.lock") && s.tiersHash && readTiers().hash !== s.tiersHash)
@@ -591,3 +593,12 @@ export function peekState(): State | null {
   }
 }
 export const LOCK = STATE + ".lock";
+/** 模板指令輸出是 {"template": {...}, ...}；直接存成檔案再填也能用：只有這一種外殼會被拆開 */
+export function unwrapTpl(m: any): any {
+  if (m && typeof m === "object" && !Array.isArray(m) && m.template && typeof m.template === "object" && !Array.isArray(m.template) && !("question" in m) && !("schema_version" in m)) return m.template;
+  return m;
+}
+
+/** A62：機器指令的結論卡（輸出 JSON 的 card 欄位，與人讀輸出同一個版面）。 */
+export const cardText = (lines: Array<string | false | null | undefined>): string =>
+  `## 結論卡\n${lines.filter((x): x is string => !!x).map((x) => `- ${x}`).join("\n")}`;

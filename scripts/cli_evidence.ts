@@ -462,30 +462,12 @@ export function cmdCompute() {
   (s.computes ??= {})[label] ??= {};
   s.computes[label][method] = v;
   s.auditOk = false;
-  if (s.phase === "AUDITED" && s.route !== "medium") s.phase = "CAPTURING";
+  if (s.phase === "AUDITED") s.phase = "CAPTURING";
   save(s);
   console.log(`${label}[${method}] = ${v}`);
 }
 export function cmdAnswer() {
-  const s = load();
-  if (s.route !== "closed") die("E66", `--answer is for the closed route only (route=${s.route})`);
-  if (s.phase === "FINISHED") die("E60", "already finished");
-  const label = need("label");
-  const m = s.computes?.[label] ?? {};
-  const ks = Object.keys(m);
-  if (on("g.dualCompute")) {
-    if (ks.length < 2) die("E64", `closed answer needs >=2 different methods for '${label}' (have ${ks.length})`);
-    for (let a = 0; a < ks.length; a++)
-      for (let b = a + 1; b < ks.length; b++)
-        if (!agree(m[ks[a]], m[ks[b]]))
-          die("E65", `methods disagree on '${label}': ${ks.map((k) => `${k}=${m[k]}`).join(", ")}`);
-  }
-  if (s.route === "closed") {
-    s.phase = "FINISHED";
-    s.terminal = "COMPUTED_AGREED";
-    save(s);
-  }
-  console.log(`answer ${label} = ${m[ks[0]]}`);
+  die("E66", "--answer（封閉題雙算）已移除：所有問題都走深度推理（--commit registry.json → … → --finish）；要算數請用 --compute 留紀錄，並寫進報告");
 }
 export function cmdSources() {
   const s = load();

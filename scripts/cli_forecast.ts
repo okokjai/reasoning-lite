@@ -6,7 +6,7 @@
 // 機器不替你查證事實、不產生機制；它只擋掉沒寫完整的地圖，並讓「地圖有沒有比直覺好」可被量測。
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { createHash } from "crypto";
-import { arg, die, need, noFile } from "./cli_core.ts";
+import { arg, cardText, die, need, noFile, unwrapTpl } from "./cli_core.ts";
 import { ledgerAddRaw } from "./cli_ledger.ts";
 
 const W: Record<number, number> = { 1: 0.15, 2: 0.3, 3: 0.5 };
@@ -38,6 +38,7 @@ export const FORECAST_TEMPLATE = {
   weakest_link: "整張地圖最弱的一環與要怎麼補",
   p1: 0.5,
   override_reason: "p1 與公式差 >0.10 時必填：為什麼不照公式",
+  lean_note: "p1 在 0.4–0.6 之間（接近五成）時必填：哪一邊的尾端風險較大、依據要有數字（例如跌破／突破某價位的機率）",
 };
 
 // 門檻題的定量錨：把「目前水準距門檻多遠」換成機率（對數常態或常態），或直接引用市場隱含機率。
@@ -141,14 +142,17 @@ export function checkForecast(f: any) {
   if (apv !== null && !(f.factors ?? []).some((x: any) => x.in_anchor === true))
     warnings.push("有定量錨，但沒有任何因素標 in_anchor:true：記載錨所用水準的因素（例如「目前水準與門檻的距離」「戰績強度」）若沒標，會在錨之外又調整一次機率（重複計算），p1 會比錨更極端");
   if (apv !== null && prob(f.p1) && Math.abs(f.p1 - apv) > 0.1 && (f.factors ?? []).every((x: any) => x.in_anchor !== true)) warnings.push(`p1 比定量錨(${apv.toFixed(2)})多移動 ${(Math.abs(f.p1 - apv)).toFixed(2)}：先確認不是重複計算`);
-  return { ok: gaps.length === 0, gaps, warnings, factors: fs.length, families: fam.size, up, down: dn, unchecked, aggregate: agg };
+  // A60：每份預測都要有方向；接近五成時不能只說五成，要說哪邊的尾端風險較大（已封存的舊檔不受影響）
+  const direction = !prob(f.p1) ? undefined : f.p1 >= 0.6 ? "傾向發生" : f.p1 <= 0.4 ? "傾向不發生" : "接近五成";
+  if (direction === "接近五成" && !f.seal && (!str(f.lean_note, 15) || !/\d/.test(String(f.lean_note)))) gaps.push(`p1=${f.p1} 接近五成，沒有方向：寫 lean_note（哪一邊的尾端風險較大，依據要有數字）`);
+  return { ok: gaps.length === 0, gaps, warnings, factors: fs.length, families: fam.size, up, down: dn, unchecked, aggregate: agg, direction };
 }
 const sealOf = (f: any) => createHash("sha256").update(JSON.stringify([f.question, f.p0, f.base_rate?.p, f.resolution?.source, f.resolution?.date])).digest("hex");
 const readF = () => {
   const p = need("file");
   if (!existsSync(p)) noFile(p);
   try {
-    const f = JSON.parse(readFileSync(p, "utf8"));
+    const f = unwrapTpl(JSON.parse(readFileSync(p, "utf8")));
     if (f === null || typeof f !== "object" || Array.isArray(f)) die("E105", `${p} 必須是 JSON 物件`);
     return { p, f };
   } catch (e: any) {
@@ -194,7 +198,7 @@ export function cmdForecastScore() {
     if (!existsSync(p)) noFile(p);
     let f: any;
     try {
-      f = JSON.parse(readFileSync(p, "utf8"));
+      f = unwrapTpl(JSON.parse(readFileSync(p, "utf8")));
     } catch (e: any) {
       die("E105", `${p} 不是合法 JSON：${e.message}`);
     }
@@ -207,6 +211,11 @@ export function cmdForecastScore() {
   const out: any = { n: rows.length, brier: { p0: br("p0"), base: br("base"), formula: br("formula"), p1: br("p1"), coin },
     map_beats_gut: rows.length ? br("p1")! < br("p0")! : null, per_question: rows.map(({ f, ...r }) => r),
     caveat: rows.length < 20 ? "n<20：差異不具統計意義，只看方向與哪題錯最多" : undefined };
+  out.card = cardText(rows.length === 0 ? ["方向：尚無已結算的題目，還不能判斷流程有沒有用", "現在做什麼：到期的題先用 --forecast-resolve 結算，再重跑本指令"] : [
+    `方向：${out.map_beats_gut ? "地圖後的機率暫時比直覺準" : "地圖後的機率沒有比直覺準"}（Brier p0 ${out.brier.p0} → p1 ${out.brier.p1}；越低越準，硬幣基準 ${out.brier.coin}）`,
+    `現在做什麼：${rows.length < 20 ? "繼續累積結算題到 20 題以上再判斷，現在只看方向" : out.map_beats_gut ? "維持目前流程，並抽查 p1 離結果最遠的題" : "回頭檢查 p1 離結果最遠的題，找出是哪個因素把機率推錯"}`,
+    `限制：已結算 ${rows.length} 題${rows.length < 20 ? "（n<20，差異不具統計意義）" : ""}；題目由同一人出題與評分`,
+  ]);
   const dom = arg("domain");
   if (dom) out.ledger = ledgerAddRaw(dom, rows.flatMap((r) => (r.f.factors as any[]).map((x, i) => {
     const hit = (x.direction === "up") === (r.o === 1);

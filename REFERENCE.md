@@ -20,11 +20,8 @@
 - 開放題目標動作數 ≤ 10：登記草稿 1、search 1、fetch 2–3、capture 2–3、報告 1、audit 1–2、finish 1。
 - 程式報錯就照錯誤訊息補做，不要改狀態檔，不要繞過守衛。
 
-## Step 0 分流
-`bun scripts/lite.ts --start --question "<題目>"`，輸出 route。已有未完成的任務時 `--start` 會報 E03，確定要覆蓋才加 `--force`：
-- **closed**（可計算）：用 `--compute --label L --method m1 --expr "..."` 算一遍，再用另一個方法（另一個 method 名、不同算法）算一遍，最後 `--answer --label L`。兩個結果不一致（E65）就找出錯在哪，不可挑一個。表達式只能含數字與 `+ - * / ^ ( )`。open 路由的 `--compute`，算式裡 3 位以上的數字必須能追溯到已抓取的引文、反向查詢、日期、題目或先前的計算（可差 ÷100、÷1000、×100、×1000、1−x/100、100−x 的換算），否則 E69；確實是自己的假設時加 `--assume "原因"`，該標籤的結果不能當報告數字的來源。
-- **medium**：直接答 + 結論卡（置信度、最弱主張、翻轉條件、盲點、決策含義），寫成報告後 `--audit --report 報告.md` 檢查結論卡（medium 只查結論卡，不查來源），再 `--finish` 得 DIRECT_ANSWER。
-- **open**：走 Step 1–4。分流是關鍵字猜測，不準時用 `--start --question "..." --force --route closed|medium|open` 覆蓋（會記入事件日誌），並在結論卡註明。
+## Step 0 啟動（沒有簡單路線）
+`bun scripts/lite.ts --start --question "<題目>"`，輸出 `route: "open"`。**A60 起所有問題都走深度推理**：沒有「可計算題只算兩遍」或「直接答＋結論卡」的捷徑（`closed`／`medium` 路線、`--answer` 雙算、`DIRECT_ANSWER`／`COMPUTED_AGREED` 終局都已移除）。`--route` 只接受 `open`，舊版 closed／medium 狀態檔會被擋（E68），要 `--start --force` 重新開始。已有未完成的任務時 `--start` 會報 E03，確定要覆蓋才加 `--force`。要算數就用 `--compute` 留紀錄並寫進報告，而不是跳過推理。
 
 ## Step 1 先承諾（任何檢索之前）
 寫 `registry.json`，然後 `--commit --file registry.json`。程式檢查並鎖定證偽條件：
@@ -58,7 +55,7 @@
 - SUPPORTED：稽核通過，且所有 key 主張都抓到 Tier1/2 頁面、不是單一來源。
 - SUPPORTED_BUT_UNCERTAIN：稽核通過，但有 key 主張是單一來源或沒抓到 Tier1/2，或時效未過關（沒給日期／超過 max_age_days）。結論卡必須如實標註。
 - UNVERIFIED_REPORT：稽核未過。不要把報告說成已驗證。
-- 其他：COMPUTED_AGREED（封閉題雙算一致）、DIRECT_ANSWER（medium 結論卡通過）、ABORTED（`--abort`）。
+- 其他：ABORTED（`--abort`）。
 
 ## registry.json 格式
 ```json
@@ -238,7 +235,7 @@ rival 有值＝疑似替身，不要當成因果。子想法需另外加入 --id
 
 ## A45：決策簡報（`--brief-*`）——沒有資料表的題目，預設交付「可決策、可執行」的簡報
 - 為什麼：A44 的受控對照發現，原本的地圖流程交出的是研究報告（長、想法清單、沒有行動），讀者不知道怎麼決定。skill 的目標是「深度推理之後讓人能決策與執行」。
-- 路由：`--go --question "…"` 沒有資料表、不是機率題 → 預設 `brief`；只要原因分析加 `--explain-only`（走 `--map-*`）。純解釋題也轉成決策含義：沒說決策者就替讀者假設一個，寫在 `decision_maker`（`assumed:true`＋`assumption_note`），輸出會標明「我替你假設」。
+- 路由：`--go --question "…"` 沒有資料表、不是機率題 → 預設 `brief`；只要原因分析加 `--explain-only`（走 `--answer-*`，仍然要有方向決策；`explain_only` 欄位已移除）。純解釋題也轉成決策含義：沒說決策者就替讀者假設一個，寫在 `decision_maker`（`assumed:true`＋`assumption_note`），輸出會標明「我替你假設」。
 - 流程：`--brief-template` → 填 → `--brief-check --file b.json`（補到 ok:true）→ `--brief-render --file b.json`。
 - 必備（機器會擋）：
   - ≥3 個選項，必含「維持現狀」（kind=do_nothing）；
@@ -254,7 +251,7 @@ rival 有值＝疑似替身，不要當成因果。子想法需另外加入 --id
 ## A46：決策簡報加嚴與「解釋題」流程（--answer-*）
 - 路由 `--go --question "…"`：有 CSV→資料流程；機率題→`--forecast-*`；「為什麼/原因」且不含決策詞→`--answer-*`；其餘（要不要、該不該、怎麼規劃…）→`--brief-*`；`--deep`→舊想法地圖；`--explain-only` 只要原因分析。
 - 簡報規則改為結構化：每條 {if, metric, measure, op, value, basis, then_option}，同指標區間矛盾會擋、空檔會警告；必有 `rules_default`。**規則由上而下，第一條成立者優先**；不同指標導向不同選項的規則會警告順序（例外規則要排前面）。
-- 字數上限：欄位各有上限，整份輸出簡報 ≤3500 字、解釋 ≤3600 字；沒有依據的門檻自動標「起始門檻／假設，非研究結論」；憑記憶的主張單獨列出「憑知識、未查證」。
+- 字數上限：欄位各有上限，整份輸出簡報 ≤4200 字（可用環境變數 LITE_BRIEF_MAX 暫時調整）、解釋 ≤3600 字；沒有依據的門檻自動標「起始門檻／假設，非研究結論」；憑記憶的主張單獨列出「憑知識、未查證」。
 - 解釋題（--answer-*）：3–6 個依信心排序的解釋，各有機制鏈、反例、可查點、競爭解釋、證據強度標籤（僅相關／有機制支持／介入證據），結論句不得用「導致」除非最高信心解釋有介入證據；必須寫「對你的含義」（至少 2 個情境）。
 - 經驗教訓：查證要看原文——A46 自查時發現兩處措辭與來源有出入（把「雙標水法精度 5%」寫成攝取誤差、把推論寫成論文結論），修正後才定稿。
 
@@ -290,3 +287,7 @@ rival 有值＝疑似替身，不要當成因果。子想法需另外加入 --id
 - 每筆證據必填 `supports`（它支持或針對哪些選項的 id）。信心上限只算「支持建議選項」的證據：信心「中」需要至少 1 筆支持建議選項的強證據或 2 個不同來源；「高」需要 2 筆來源不同且支持建議選項的強證據。證據都不是針對建議選項時，信心只能是「低」。
 - 憑記憶、含數字的主張（價格、利率、規則、日期）自動標為易變事實：結論卡與資料限制會列出；信心「高」時擋。能查就查。
 - `options[].feasible.basis` 必須是 `from_memory` 或證據 id。
+
+## A60：每份輸出都有方向、沒有簡單路線
+- 方向（`decision.stance`）：call＝偏多｜偏空｜做｜不做｜先試｜觀望；觀望必須寫 lean 與 watch_for；方向不能與機率 p1 相反；預測題 p1 在 0.4–0.6 要寫 `lean_note`。簡報與資料報告自動帶出方向。看板與解釋題 schema_version 3，地圖的 decision 必填。
+- 所有問題都走深度推理：`--start` 一律 `route: open`；`explain_only`（簡報與解釋題）已移除。

@@ -1,4 +1,4 @@
-// cli_answer.ts — 解釋題（「為什麼…」「原因是什麼」）的簡潔答案：先講結論，再給 3–6 個有機制的解釋，最後落到「對你的含義」。
+// cli_answer.ts — 解釋題（「為什麼…」「原因是什麼」）：先講結論，再給 3–6 個有機制的解釋，最後落到「對你的含義」。
 // 取代舊地圖流程當解釋題預設：廣度＝跨家族的競爭解釋＋至少一個被排除的替代解釋；深度＝每個解釋有機制鏈、反例、可查觀察點；
 // 不設想法數量配額（上限 6 個，避免填充）；憑記憶的主張保留並標示；證據分級與年代檢查；輸出有長度上限。
 import { arg, die, need } from "./cli_core.ts";
@@ -7,10 +7,9 @@ import { DECISION_TEMPLATE, autoLimits, card, decisionLines, decisionProblems, e
 
 export const ANSWER_MAX_CHARS = 3600;
 export const ANSWER_TEMPLATE = {
-  schema_version: 2,
+  schema_version: 3,
   question: "使用者原本的問題",
   reader: { who: "誰會用這個答案做決定或行動", assumed: false, assumption_note: "若 assumed=true：寫明你替讀者假設了什麼" },
-  explain_only: false,
   answer: "先講結論（20–300 字）：最可能的解釋是什麼、有多確定、讀者可以怎麼用",
   confidence: "高|中|低",
   explanations: [
@@ -47,7 +46,8 @@ export function checkAnswer(b: any) {
   if (!rd || len(rd.who) < 2) g("reader.who 缺（誰會用這個答案）");
   else if (typeof rd.assumed !== "boolean") g("reader.assumed 必須是 true/false");
   else if (rd.assumed && len(rd.assumption_note) < 8) g("reader.assumed=true 時要寫 assumption_note");
-  const explainOnly = b.explain_only === true;
+  const explainOnly = false; // A60：explain_only 已移除，每份輸出都要有方向決策
+  if (b.explain_only !== undefined) g("explain_only 已移除：每份輸出都要有方向決策（decision.stance），純解釋題也要替讀者假設一個決策");
   if (len(b.answer) < 20) g("answer 太短（先講結論：最可能的解釋、有多確定、怎麼用，≥20 字）");
   if (!CONF.has(b.confidence)) g("confidence 必須是 高|中|低（不要用小數）");
 

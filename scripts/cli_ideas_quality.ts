@@ -195,7 +195,7 @@ export function cmdIdeasNext() {
   const fam = new Set(xs.map((x) => x.family).filter(Boolean));
   const prior = arg("domain") ? { prior: domainPrior(arg("domain")!), prior_note: "形式先驗只用來排優先順序與名額，不降低任何檢定門檻" } : {};
   const o = (stage: string, action: string, command: string) =>
-    console.log(JSON.stringify({ round: s.round ?? 0, stage, action, command, ...prior }));
+    console.log(JSON.stringify({ card: `## 結論卡\n- 方向：目前在「${stage}」階段（第 ${s.round ?? 0} 輪）\n- 現在做什麼：${action}\n- 指令：${command}\n- 限制：只告訴你下一步，不判斷想法好壞`, round: s.round ?? 0, stage, action, command, ...prior }));
   if (!xs.length)
     return o(
       "廣",

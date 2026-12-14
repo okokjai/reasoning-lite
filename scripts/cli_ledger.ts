@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, existsSync } from "fs";
 import { createHash } from "crypto";
 import { join } from "path";
 import { ledgerReport, calibrateConf, steer, type LedgerEntry } from "./ideas_tools.ts";
-import { IDEA_FORMS, __dirname, arg, die, ev, ideaCore, load, need, save } from "./cli_core.ts";
+import { IDEA_FORMS, __dirname, arg, cardText, die, ev, ideaCore, load, need, save } from "./cli_core.ts";
 import type { Idea } from "./cli_core.ts";
 
 const LEDGER = process.env.LITE_LEDGER_FILE || join(__dirname, "lite_ledger.json");
@@ -74,7 +74,12 @@ export function cmdLedgerAdd() {
 export function cmdLedgerReport() {
   const d = arg("domain");
   const es = readLedger().filter((e) => !d || e.domain === d);
-  console.log(JSON.stringify(ledgerReport(es)));
+  const rep: any = ledgerReport(es);
+  console.log(JSON.stringify({ card: cardText([
+    `方向：${rep.total === 0 ? "帳本是空的，還沒有任何可學習的紀錄" : `帳本 ${rep.total} 筆、其中確認 ${rep.confirmed} 筆；${rep.confirmed === 0 ? "沒有確認的規律，先別調整任何先驗" : "只能當先驗排序，不降低檢定門檻"}`}`,
+    `現在做什麼：${rep.total === 0 ? "跑完資料流程或 --forecast-score --domain 後再看" : "用 --ideas-steer 取得下一輪的名額建議"}`,
+    `限制：帳本是自己的歷史，樣本小時只代表自己的習慣`,
+  ]), ...rep }));
 }
 export function cmdConfidenceAdjust() {
   const p = Number(need("p"));
